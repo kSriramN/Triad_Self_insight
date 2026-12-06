@@ -3,3 +3,7 @@ body.dark{--bg:#0d111a;--surface:#151b27;--surface2:#202838;--text:#eef2f8;--mut
 .banner{position:sticky;top:72px;z-index:6;margin:4px 20px 0;padding:12px 14px;border-radius:14px;background:#ffe7e9;color:var(--red);font-size:13px;line-height:1.45;font-weight:600}
 .dark .banner{background:#3a1f25;color:#ffb3bb}
 #importStatus:empty{display:none}
+
+/* Explicit dark-theme contrast for primary actions and the brand mark. */
+body.dark .primary{background:#a59aff;color:#101322}
+body.dark .brand-mark{background:#eef2f8;color:#101322}
