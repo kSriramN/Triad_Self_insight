@@ -25,7 +25,7 @@
         <div>
           <p class="eyebrow">YOUR PATTERN MAP</p>
           <h1>Notice. Connect. Understand.</h1>
-          <p class="sub">Capture what happened, what crossed your mind, and what you did next.</p>
+          <p class="sub">Start with a thought, explore the situation behind it, and notice what you did next.</p>
         </div>
         <button id="quickAdd" class="primary">＋ Check in</button>
       </div>
@@ -43,22 +43,11 @@
     </section>
 
     <section id="view-log" class="view">
-      <div class="page-head"><button class="back" data-nav="home">‹</button><div><p class="eyebrow">NEW CHECK-IN</p><h1>Trace the chain</h1></div></div>
+      <div class="page-head"><button class="back" data-nav="home">‹</button><div><p class="eyebrow">NEW CHECK-IN</p><h1>Explore your thought</h1></div></div>
       <div class="progress"><i></i><i></i><i></i></div>
       <form id="entryForm">
         <div class="step active" data-step="0">
-          <span class="step-no">01</span><h2>Situation</h2><p class="hint">What happened? Keep it observable — like a camera would record it.</p>
-          <textarea id="situation" required placeholder="Example: My manager asked why a task was delayed…"></textarea>
-          <div class="chips" data-target="context" role="group" aria-label="Situation category">
-            <button type="button" data-value="Work">Work</button><button type="button" data-value="Family">Family</button><button type="button" data-value="Relationship">Relationship</button><button type="button" data-value="Money">Money</button><button type="button" data-value="Health">Health</button><button type="button" data-value="Self">Self</button>
-          </div>
-          <label class="field-label">Intensity <output id="intensityOut">5</output>/10</label>
-          <input id="intensity" type="range" min="1" max="10" value="5">
-          <button type="button" class="primary next">Continue</button>
-        </div>
-
-        <div class="step" data-step="1">
-          <span class="step-no">02</span><h2>Thought</h2><p class="hint">What was the immediate story your mind told you?</p>
+          <span class="step-no">01</span><h2>Thought</h2><p class="hint">What was the immediate story your mind told you?</p>
           <textarea id="thought" required placeholder="Example: They probably think I am not capable…"></textarea>
           <div class="tagbox">
             <span>Possible thinking style</span>
@@ -72,6 +61,17 @@
               <button type="button" data-value="Not sure">Not sure</button>
             </div>
           </div>
+          <button type="button" class="primary next">Continue</button>
+        </div>
+
+        <div class="step" data-step="1">
+          <span class="step-no">02</span><h2>Situation</h2><p class="hint">What happened? Keep it observable — like a camera would record it.</p>
+          <textarea id="situation" required placeholder="Example: My manager asked why a task was delayed…"></textarea>
+          <div class="chips" data-target="context" role="group" aria-label="Situation category">
+            <button type="button" data-value="Work">Work</button><button type="button" data-value="Family">Family</button><button type="button" data-value="Relationship">Relationship</button><button type="button" data-value="Money">Money</button><button type="button" data-value="Health">Health</button><button type="button" data-value="Self">Self</button>
+          </div>
+          <label class="field-label">Intensity <output id="intensityOut">5</output>/10</label>
+          <input id="intensity" type="range" min="1" max="10" value="5">
           <div class="row"><button type="button" class="secondary prev">Back</button><button type="button" class="primary next">Continue</button></div>
         </div>
 
