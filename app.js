@@ -362,6 +362,40 @@ const savedTheme = getSetting(THEME_KEY, "system");
 applyTheme(savedTheme);
 $("#theme").value = savedTheme;
 
+// Refresh app assets from the deployed GitHub Pages site without deleting user data.
+$("#updateAppBtn").onclick = async () => {
+  const button = $("#updateAppBtn");
+  const status = $("#updateAppStatus");
+  button.disabled = true;
+  status.textContent = "Checking for the latest version…";
+  try {
+    if (!navigator.onLine) throw new Error("Connect to the internet and try again.");
+    if ("serviceWorker" in navigator) {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) await registration.update();
+    }
+    const assets = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg"];
+    const cache = "triad-manual-refresh";
+    if ("caches" in window) {
+      const store = await caches.open(cache);
+      await Promise.all(assets.map(async (path) => {
+        const response = await fetch(new Request(path, { cache: "reload" }));
+        if (!response.ok) throw new Error("Unable to download the latest app files.");
+        await store.put(path, response);
+      }));
+      await caches.delete(cache);
+    } else {
+      const response = await fetch(new Request("./index.html", { cache: "reload" }));
+      if (!response.ok) throw new Error("Unable to reach the latest app.");
+    }
+    status.textContent = "Latest files checked. Reloading…";
+    window.location.replace("./?updated=" + Date.now());
+  } catch (error) {
+    status.textContent = error.message || "Update failed. Please try again.";
+    button.disabled = false;
+  }
+};
+
 $("#exportBtn").onclick = () => {
   const payload = { app: "triad", schemaVersion: EXPORT_SCHEMA_VERSION, exportedAt: new Date().toISOString(), entries };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
