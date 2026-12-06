@@ -143,8 +143,8 @@ function showStep() {
 }
 function next() {
   if (form.step >= 2) return;
-  if (form.step === 0 && !$("#situation").value.trim()) return $("#situation").focus();
-  if (form.step === 1 && !$("#thought").value.trim()) return $("#thought").focus();
+  if (form.step === 0 && !$("#thought").value.trim()) return $("#thought").focus();
+  if (form.step === 1 && !$("#situation").value.trim()) return $("#situation").focus();
   form.step++;
   showStep();
 }
