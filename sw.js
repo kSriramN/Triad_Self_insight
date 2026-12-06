@@ -1,5 +1,5 @@
 // Cache shell assets for offline use. Prefer fresh network responses when online.
-const VERSION = "triad-v5";
+const VERSION = "triad-v6";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
