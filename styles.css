@@ -7,3 +7,13 @@ body.dark{--bg:#0d111a;--surface:#151b27;--surface2:#202838;--text:#eef2f8;--mut
 /* Explicit dark-theme contrast for primary actions and the brand mark. */
 body.dark .primary{background:#a59aff;color:#101322}
 body.dark .brand-mark{background:#eef2f8;color:#101322}
+
+#cloudSettings[hidden]{display:none}
+#cloudSettings{margin-bottom:14px}
+#cloudSettings h2,#cloudSettings p{margin:0}
+#cloudSettings h2{font-size:17px}
+#authForm:not([hidden]),#accountActions:not([hidden]){display:grid;gap:10px}
+#authForm label{display:grid;gap:5px}
+#authForm input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text)}
+#authStatus:empty{display:none}
+#authStatus,#syncStatus{font-size:13px;color:var(--muted)}

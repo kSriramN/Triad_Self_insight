@@ -2,7 +2,7 @@
 
 /* ===== Constants ===== */
 const DB_NAME = "triad-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "entries";
 const THEME_KEY = "triad-theme";
 const DAY_MS = 86400000;
@@ -75,33 +75,46 @@ function openDB() {
       return;
     }
     const r = indexedDB.open(DB_NAME, DB_VERSION);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
+    r.onupgradeneeded = (event) => {
+      if (event.oldVersion < 1) r.result.createObjectStore(STORE, { keyPath: "id" });
+      r.result.createObjectStore(ACCOUNT_STORE, { keyPath: ["scope", "id"] }).createIndex("scope", "scope");
+      r.result.createObjectStore(MIGRATION_STORE);
+    };
     r.onsuccess = () => {
       db = r.result;
+      db.onversionchange = () => db.close();
       resolve(db);
     };
     r.onerror = () => reject(r.error);
-    r.onblocked = () => reject(new Error("Database blocked by another tab"));
+    r.onblocked = () => showStorageError("Close other open Triad tabs and reload to finish the journal upgrade.");
   });
 }
 
 // Runs one transaction and resolves only once it has committed (tx.oncomplete),
 // not merely when the request succeeded.
-function runTx(mode, work) {
+function runTx(mode, work, name = STORE) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
+    const tx = db.transaction(name, mode);
     let result;
-    const req = work(tx.objectStore(STORE));
+    const req = work(tx.objectStore(name));
     if (req) req.onsuccess = () => { result = req.result; };
     tx.oncomplete = () => resolve(result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error("Transaction aborted"));
   });
 }
-const allEntries = () => runTx("readonly", (s) => s.getAll()).then((list) => list.sort((a, b) => b.createdAt - a.createdAt));
-const saveEntry = (e) => runTx("readwrite", (s) => s.put(e));
-const saveMany = (list) => runTx("readwrite", (s) => { list.forEach((e) => s.put(e)); });
-const deleteAll = () => runTx("readwrite", (s) => s.clear());
+async function allEntries(scope) {
+  const list = scope
+    ? (await accountRows(scope)).filter((row) => !row.deleted).map((row) => row.entry)
+    : await runTx("readonly", (store) => store.getAll());
+  return list.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+function saveMany(scope, list) {
+  return scope ? queueEntries(scope, list) : runTx("readwrite", (store) => {
+    for (const entry of list) store.put(entry);
+  });
+}
 
 function requestPersistentStorage() {
   // Asks the browser not to evict our data under storage pressure. Best effort.
@@ -118,6 +131,7 @@ function renderNav(name) {
 }
 $$("[data-nav]").forEach((b) => b.addEventListener("click", () => renderNav(b.dataset.nav)));
 $("#quickAdd").onclick = () => {
+  if (!ready) return;
   resetForm();
   renderNav("log");
 };
@@ -180,7 +194,11 @@ $("#helpful").oninput = (e) => ($("#helpfulOut").textContent = e.target.value);
 
 $("#entryForm").onsubmit = async (e) => {
   e.preventDefault();
-  if (!$("#behaviour").value.trim()) return;
+  if (!ready || !$("#behaviour").value.trim()) return;
+  const scope = account;
+  const version = workflow;
+  const submit = $("#entryForm button[type=submit]");
+  if (submit.disabled) return;
   const entry = {
     id: uid(),
     createdAt: Date.now(),
@@ -193,18 +211,23 @@ $("#entryForm").onsubmit = async (e) => {
     response: form.response || "Not tagged",
     helpful: +$("#helpful").value,
   };
+  submit.disabled = true;
   try {
-    await saveEntry(entry);
-    entries = await allEntries();
+    await saveMany(scope, [entry]);
+    await refreshJournal(scope);
   } catch (err) {
     // Stay on the form so the text is not lost.
-    showStorageError("Could not save this check-in. Your text is still on screen, so try again or copy it somewhere safe.");
+    if (workflow === version) showStorageError("Could not save this check-in. Your text is still on screen, so try again or copy it somewhere safe.");
     return;
+  } finally {
+    submit.disabled = false;
   }
+  if (workflow !== version) return;
   clearStorageError();
   requestPersistentStorage();
   resetForm();
   renderNav("home");
+  void requestSync();
 };
 
 /* ===== Home ===== */
@@ -374,7 +397,7 @@ $("#updateAppBtn").onclick = async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       if (registration) await registration.update();
     }
-    const assets = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg"];
+    const assets = ["./", "./index.html", "./styles.css", "./app.js", "./cloud.js", "./supabase-config.js", "./manifest.json", "./icon.svg"];
     const cache = "triad-manual-refresh";
     if ("caches" in window) {
       const store = await caches.open(cache);
@@ -397,6 +420,7 @@ $("#updateAppBtn").onclick = async () => {
 };
 
 $("#exportBtn").onclick = () => {
+  if (!ready) return;
   const payload = { app: "triad", schemaVersion: EXPORT_SCHEMA_VERSION, exportedAt: new Date().toISOString(), entries };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
@@ -442,7 +466,9 @@ $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
-  if (!file) return;
+  if (!file || !ready) return;
+  const scope = account;
+  const version = workflow;
   const status = $("#importStatus");
   try {
     const data = JSON.parse(await file.text());
@@ -451,22 +477,38 @@ $("#importFile").onchange = async (e) => {
     if (data.schemaVersion > EXPORT_SCHEMA_VERSION) throw new Error("This export was made by a newer version of Triad.");
     const good = list.map(cleanEntry).filter(Boolean);
     const skipped = list.length - good.length;
-    if (good.length) await saveMany(good); // same id overwrites, so importing twice never duplicates
-    entries = await allEntries();
+    if (workflow !== version) return;
+    if (good.length) await saveMany(scope, good);
+    if (workflow !== version) return;
+    await refreshJournal(scope);
+    if (workflow !== version) return;
+    void requestSync();
+    if (scope) {
+      status.textContent = `Processed ${good.length} valid check-ins${skipped ? `, skipped ${skipped} invalid` : ""}. Existing IDs are kept.`;
+      return;
+    }
     status.textContent = `Imported ${good.length} check-in${good.length === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} invalid` : ""}.`;
   } catch (err) {
-    status.textContent = err instanceof SyntaxError ? "That file is not valid JSON." : err.message || "Import failed.";
+    if (workflow === version) status.textContent = err instanceof SyntaxError ? "That file is not valid JSON." : err.message || "Import failed.";
   }
 };
 
 $("#clearBtn").onclick = async () => {
-  if (!confirm("Delete all local Triad data? This cannot be undone.")) return;
+  if (!ready) return;
+  const scope = account;
+  const version = workflow;
+  const message = scope
+    ? "Delete account check-ins saved on this device? These deletions will sync to your account. Check-ins from another device that have yet to sync here are excluded."
+    : "Delete all local Triad data? This cannot be undone.";
+  if (!confirm(message)) return;
   try {
-    await deleteAll();
-    entries = [];
-    renderHome();
+    if (scope) await queueDeletes(scope);
+    else await runTx("readwrite", (store) => store.clear());
+    if (workflow !== version) return;
+    await refreshJournal(scope);
+    void requestSync();
   } catch (err) {
-    showStorageError("Could not delete the data. Please try again.");
+    if (workflow === version) showStorageError("Could not delete the data. Please try again.");
   }
 };
 
@@ -489,9 +531,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 (async () => {
   try {
     await openDB();
-    entries = await allEntries();
   } catch (err) {
     showStorageError("Your browser is blocking local storage, so check-ins cannot be saved. Try a normal (non-private) window and reload.");
+    return;
   }
-  renderHome();
+  try {
+    await startCloud();
+  } catch {
+    if (!ready) {
+      ready = true;
+      showStorageError("Account sync could not start. You are viewing the local journal.");
+    }
+  }
+  try {
+    await refreshJournal();
+  } catch {
+    showStorageError("Unable to open check-ins stored in this browser.");
+  }
 })();
